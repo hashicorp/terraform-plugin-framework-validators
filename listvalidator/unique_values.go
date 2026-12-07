@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
@@ -24,23 +25,24 @@ func (v uniqueValuesValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (v uniqueValuesValidator) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+func (v uniqueValuesValidator) ValidateList(ctx context.Context, req validator.ListRequest, resp *validator.ListResponse) {
 	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
 		return
 	}
 
 	elements := req.ConfigValue.Elements()
+	fullyKnown := fullyKnownElements(ctx, elements)
 
 	for indexOuter, elementOuter := range elements {
-		// Only evaluate known values for duplicates.
-		if elementOuter.IsUnknown() {
+		// Only evaluate fully known values for duplicates.
+		if !fullyKnown[indexOuter] {
 			continue
 		}
 
 		for indexInner := indexOuter + 1; indexInner < len(elements); indexInner++ {
 			elementInner := elements[indexInner]
 
-			if elementInner.IsUnknown() {
+			if !fullyKnown[indexInner] {
 				continue
 			}
 
@@ -63,17 +65,18 @@ func (v uniqueValuesValidator) ValidateParameterList(ctx context.Context, req fu
 	}
 
 	elements := req.Value.Elements()
+	fullyKnown := fullyKnownElements(ctx, elements)
 
 	for indexOuter, elementOuter := range elements {
-		// Only evaluate known values for duplicates.
-		if elementOuter.IsUnknown() {
+		// Only evaluate fully known values for duplicates.
+		if !fullyKnown[indexOuter] {
 			continue
 		}
 
 		for indexInner := indexOuter + 1; indexInner < len(elements); indexInner++ {
 			elementInner := elements[indexInner]
 
-			if elementInner.IsUnknown() {
+			if !fullyKnown[indexInner] {
 				continue
 			}
 
@@ -92,10 +95,40 @@ func (v uniqueValuesValidator) ValidateParameterList(ctx context.Context, req fu
 	}
 }
 
+// fullyKnownElements returns, for each element, whether it is fully known.
+func fullyKnownElements(ctx context.Context, elements []attr.Value) []bool {
+	result := make([]bool, len(elements))
+
+	for index, element := range elements {
+		result[index] = isFullyKnown(ctx, element)
+	}
+
+	return result
+}
+
+// isFullyKnown returns true if the value and every value nested within it,
+// such as object attributes or collection elements, are known. Two values that
+// contain unknown values cannot be determined to be equal before apply.
+func isFullyKnown(ctx context.Context, value attr.Value) bool {
+	if value.IsUnknown() {
+		return false
+	}
+
+	tfValue, err := value.ToTerraformValue(ctx)
+
+	if err != nil {
+		return false
+	}
+
+	return tfValue.IsFullyKnown()
+}
+
 // UniqueValues returns a validator which ensures that any configured list
 // only contains unique values. This is similar to using a set attribute type
 // which inherently validates unique values, but with list ordering semantics.
 // Null (unconfigured) and unknown (known after apply) values are skipped.
+// Elements that contain unknown values, such as an object with an unknown
+// attribute, are not compared with other elements.
 func UniqueValues() uniqueValuesValidator {
 	return uniqueValuesValidator{}
 }

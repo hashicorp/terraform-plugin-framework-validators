@@ -1,0 +1,5 @@
+kind: BUG FIXES
+body: 'listvalidator: Fixed `UniqueValues` validator to skip list elements that contain unknown values, such as objects with an unknown attribute, instead of raising a duplicate value error during `terraform validate` and plan'
+time: 2026-12-07T12:00:00.000000+07:00
+custom:
+    Issue: "359"
