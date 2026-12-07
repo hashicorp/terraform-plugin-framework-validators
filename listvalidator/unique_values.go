@@ -31,17 +31,18 @@ func (v uniqueValuesValidator) ValidateList(ctx context.Context, req validator.L
 	}
 
 	elements := req.ConfigValue.Elements()
+	fullyKnown := fullyKnownElements(ctx, elements)
 
 	for indexOuter, elementOuter := range elements {
 		// Only evaluate fully known values for duplicates.
-		if !isFullyKnown(ctx, elementOuter) {
+		if !fullyKnown[indexOuter] {
 			continue
 		}
 
 		for indexInner := indexOuter + 1; indexInner < len(elements); indexInner++ {
 			elementInner := elements[indexInner]
 
-			if !isFullyKnown(ctx, elementInner) {
+			if !fullyKnown[indexInner] {
 				continue
 			}
 
@@ -64,17 +65,18 @@ func (v uniqueValuesValidator) ValidateParameterList(ctx context.Context, req fu
 	}
 
 	elements := req.Value.Elements()
+	fullyKnown := fullyKnownElements(ctx, elements)
 
 	for indexOuter, elementOuter := range elements {
 		// Only evaluate fully known values for duplicates.
-		if !isFullyKnown(ctx, elementOuter) {
+		if !fullyKnown[indexOuter] {
 			continue
 		}
 
 		for indexInner := indexOuter + 1; indexInner < len(elements); indexInner++ {
 			elementInner := elements[indexInner]
 
-			if !isFullyKnown(ctx, elementInner) {
+			if !fullyKnown[indexInner] {
 				continue
 			}
 
@@ -91,6 +93,17 @@ func (v uniqueValuesValidator) ValidateParameterList(ctx context.Context, req fu
 			)
 		}
 	}
+}
+
+// fullyKnownElements returns, for each element, whether it is fully known.
+func fullyKnownElements(ctx context.Context, elements []attr.Value) []bool {
+	result := make([]bool, len(elements))
+
+	for index, element := range elements {
+		result[index] = isFullyKnown(ctx, element)
+	}
+
+	return result
 }
 
 // isFullyKnown returns true if the value and every value nested within it,
