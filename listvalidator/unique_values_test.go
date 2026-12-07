@@ -19,6 +19,23 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 )
 
+var testObjectType = types.ObjectType{
+	AttrTypes: map[string]attr.Type{
+		"test_number": types.Int64Type,
+		"test_string": types.StringType,
+	},
+}
+
+func testObjectValue(testString types.String, testNumber types.Int64) types.Object {
+	return types.ObjectValueMust(
+		testObjectType.AttrTypes,
+		map[string]attr.Value{
+			"test_number": testNumber,
+			"test_string": testString,
+		},
+	)
+}
+
 func TestUniqueValues(t *testing.T) {
 	t.Parallel()
 
@@ -145,6 +162,108 @@ func TestUniqueValues(t *testing.T) {
 				[]attr.Value{types.StringValue("test1"), types.StringValue("test2")},
 			),
 			expectedDiagnostics: nil,
+		},
+		"nested-unknown-values-duplicate": {
+			list: types.ListValueMust(
+				testObjectType,
+				[]attr.Value{
+					testObjectValue(types.StringUnknown(), types.Int64Value(1)),
+					testObjectValue(types.StringUnknown(), types.Int64Value(1)),
+				},
+			),
+			expectedDiagnostics: nil,
+		},
+		"nested-unknown-values-valid": {
+			list: types.ListValueMust(
+				testObjectType,
+				[]attr.Value{
+					testObjectValue(types.StringUnknown(), types.Int64Value(1)),
+					testObjectValue(types.StringValue("test"), types.Int64Value(1)),
+				},
+			),
+			expectedDiagnostics: nil,
+		},
+		"nested-null-values-duplicate": {
+			list: types.ListValueMust(
+				testObjectType,
+				[]attr.Value{
+					testObjectValue(types.StringNull(), types.Int64Value(1)),
+					testObjectValue(types.StringNull(), types.Int64Value(1)),
+				},
+			),
+			expectedDiagnostics: diag.Diagnostics{
+				diag.NewAttributeErrorDiagnostic(
+					path.Root("test"),
+					"Duplicate List Value",
+					"This attribute contains duplicate values of: {\"test_number\":1,\"test_string\":<null>}",
+				),
+			},
+			expectedFuncError: function.NewArgumentFuncError(
+				0,
+				"Duplicate List Value: This attribute contains duplicate values of: {\"test_number\":1,\"test_string\":<null>}",
+			),
+		},
+		"nested-known-values-duplicate": {
+			list: types.ListValueMust(
+				testObjectType,
+				[]attr.Value{
+					testObjectValue(types.StringUnknown(), types.Int64Value(1)),
+					testObjectValue(types.StringValue("test"), types.Int64Value(1)),
+					testObjectValue(types.StringUnknown(), types.Int64Value(1)),
+					testObjectValue(types.StringValue("test"), types.Int64Value(1)),
+				},
+			),
+			expectedDiagnostics: diag.Diagnostics{
+				diag.NewAttributeErrorDiagnostic(
+					path.Root("test"),
+					"Duplicate List Value",
+					"This attribute contains duplicate values of: {\"test_number\":1,\"test_string\":\"test\"}",
+				),
+			},
+			expectedFuncError: function.NewArgumentFuncError(
+				0,
+				"Duplicate List Value: This attribute contains duplicate values of: {\"test_number\":1,\"test_string\":\"test\"}",
+			),
+		},
+		"nested-known-values-valid": {
+			list: types.ListValueMust(
+				testObjectType,
+				[]attr.Value{
+					testObjectValue(types.StringValue("test1"), types.Int64Value(1)),
+					testObjectValue(types.StringValue("test2"), types.Int64Value(1)),
+				},
+			),
+			expectedDiagnostics: nil,
+		},
+		"nested-list-unknown-values-duplicate": {
+			list: types.ListValueMust(
+				types.ListType{ElemType: types.StringType},
+				[]attr.Value{
+					types.ListValueMust(types.StringType, []attr.Value{types.StringUnknown()}),
+					types.ListValueMust(types.StringType, []attr.Value{types.StringUnknown()}),
+				},
+			),
+			expectedDiagnostics: nil,
+		},
+		"nested-list-known-values-duplicate": {
+			list: types.ListValueMust(
+				types.ListType{ElemType: types.StringType},
+				[]attr.Value{
+					types.ListValueMust(types.StringType, []attr.Value{types.StringValue("test")}),
+					types.ListValueMust(types.StringType, []attr.Value{types.StringValue("test")}),
+				},
+			),
+			expectedDiagnostics: diag.Diagnostics{
+				diag.NewAttributeErrorDiagnostic(
+					path.Root("test"),
+					"Duplicate List Value",
+					"This attribute contains duplicate values of: [\"test\"]",
+				),
+			},
+			expectedFuncError: function.NewArgumentFuncError(
+				0,
+				"Duplicate List Value: This attribute contains duplicate values of: [\"test\"]",
+			),
 		},
 	}
 
